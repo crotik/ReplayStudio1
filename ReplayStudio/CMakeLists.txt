@@ -1,0 +1,26 @@
+cmake_minimum_required(VERSION 3.21)
+project(ReplayStudio VERSION 0.1.0 LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+find_package(Qt6 REQUIRED COMPONENTS Widgets)
+add_executable(ReplayStudio WIN32
+  src/main.cpp src/core/Logger.cpp src/core/SettingsManager.cpp
+  src/tray/TrayManager.cpp src/capture/Recorder.cpp src/hotkeys/Hotkeys.cpp src/audio/AudioCapture.cpp src/ui/MainWindow.cpp src/ui/LibraryPage.cpp)
+target_include_directories(ReplayStudio PRIVATE src)
+target_link_libraries(ReplayStudio PRIVATE Qt6::Widgets)
+if(WIN32)
+  target_compile_definitions(ReplayStudio PRIVATE NOMINMAX)
+  target_link_libraries(ReplayStudio PRIVATE ole32)
+endif()
+if(MSVC)
+  target_compile_options(ReplayStudio PRIVATE /W4 /utf-8 /permissive-)
+endif()
+
+# плеер собирается, если установлен модуль Qt Multimedia
+find_package(Qt6 OPTIONAL_COMPONENTS Multimedia MultimediaWidgets)
+if(Qt6Multimedia_FOUND AND Qt6MultimediaWidgets_FOUND)
+  target_sources(ReplayStudio PRIVATE src/ui/PlayerDialog.cpp)
+  target_link_libraries(ReplayStudio PRIVATE Qt6::Multimedia Qt6::MultimediaWidgets)
+  target_compile_definitions(ReplayStudio PRIVATE HAS_PLAYER)
+endif()
