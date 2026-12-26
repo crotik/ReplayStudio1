@@ -1,0 +1,69 @@
+name: build
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          modules: qtmultimedia
+
+      - name: Configure
+        run: cmake -S ReplayStudio -B build -G "Visual Studio 17 2022" -A x64
+        shell: pwsh
+
+      - name: Build
+        run: cmake --build build --config Release
+        shell: pwsh
+
+      - name: Deploy Qt DLLs
+        run: windeployqt --release --no-compiler-runtime build/Release/ReplayStudio.exe
+        shell: pwsh
+
+      - name: Install and copy FFmpeg
+        run: |
+          choco install ffmpeg -y --no-progress
+          $ffmpeg = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $ffmpeg) {
+            $ffmpeg = Get-ChildItem "C:\ProgramData\chocolatey\lib\ffmpeg*" -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (-not $ffmpeg) { throw "ffmpeg.exe not found" }
+          Copy-Item $ffmpeg "build\Release\ffmpeg.exe" -Force
+        shell: pwsh
+
+      - name: Upload portable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReplayStudio-windows
+          path: build/Release/
+
+      - name: Build installer
+        run: |
+          choco install innosetup -y --no-progress
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          }
+          & $iscc "ReplayStudio\installer.iss"
+          Get-ChildItem -Recurse -Filter "*.exe" | Where-Object { $_.FullName -like "*Output*" -or $_.FullName -like "*installer*" }
+        shell: pwsh
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReplayStudio-Setup
+          path: |
+            ReplayStudio/Output/*.exe
+            installer/*.exe
